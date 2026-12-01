@@ -9,7 +9,7 @@
   {% include "partials/field.html" with field=form.first_name %}
   {% include "partials/field.html" with field=form.last_name %}
   {% include "partials/field.html" with field=form.email class="sm:col-span-2" %}
-  {% include "partials/field.html" with field=form.password1 class="sm:col-span-2" toggle=True %}
+  {% include "partials/field.html" with field=form.password1 class="sm:col-span-2" toggle=True rules=form.password_rules min_length=form.password_min_length %}
   <div class="sm:col-span-2">
     {% include "partials/field.html" with field=form.password2 toggle=True %}
     <p id="{{ form.password2.auto_id }}_match" class="field-error" data-match-error aria-live="polite" hidden><i class="ph ph-warning-circle mt-0.5" aria-hidden="true"></i>Las contraseñas no coinciden.</p>

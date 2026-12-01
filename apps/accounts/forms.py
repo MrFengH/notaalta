@@ -1,10 +1,12 @@
 from django import forms
-from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.core.exceptions import ValidationError
 
 from apps.core.forms import StyledFormMixin
 
 from .models import Profile
+from .validators import MIN_LENGTH, RULES, PasswordRequirementsValidator
 
 User = get_user_model()
 
@@ -42,8 +44,7 @@ class RegisterForm(StyledFormMixin, UserCreationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["password1"].label = "Contraseña"
-        # Los validadores de settings siguen activos; el texto resume los dos que más importan
-        self.fields["password1"].help_text = "Mínimo 8 caracteres. Evita contraseñas comunes o fáciles de adivinar."
+        self.fields["password1"].help_text = ""  # la checklist de requisitos ocupa el lugar de la ayuda
         self.fields["password2"].label = "Confirmar contraseña"
         self.fields["password2"].help_text = ""
         for name in ("password1", "password2"):
@@ -59,9 +60,22 @@ class RegisterForm(StyledFormMixin, UserCreationForm):
         if "aria-describedby" not in self.fields["password1"].widget.attrs:
             self.fields["password1"].widget.attrs["aria-describedby"] = f"{self.field_id('password1')}_help"
 
+    password_rules = RULES
+    password_min_length = MIN_LENGTH
+
     def validate_password_for_user(self, user, password_field_name="password1"):
-        # Django pone los errores de seguridad bajo la confirmación; aquí van bajo «Contraseña»
-        super().validate_password_for_user(user, password_field_name=password_field_name)
+        # Igual que el de Django, con dos cambios: los errores van bajo «Contraseña» (no bajo la confirmación)
+        # y «demasiado común» solo se muestra cuando ya se cumplen los requisitos de la checklist.
+        password = self.cleaned_data.get(password_field_name)
+        if not password:
+            return
+        try:
+            password_validation.validate_password(password, user)
+        except ValidationError as error:
+            errors = error.error_list
+            if any(e.code == PasswordRequirementsValidator.code for e in errors):
+                errors = [e for e in errors if e.code != "password_too_common"]
+            self.add_error(password_field_name, errors)
 
     def clean_email(self):
         email = self.cleaned_data["email"].lower()

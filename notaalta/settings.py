@@ -67,11 +67,12 @@ DATABASES = {
     }
 }
 
+# Longitud, letra, número y carácter especial en un solo validador (mismas reglas que la checklist del registro);
+# reemplaza a MinimumLength y Numeric, que repetían esos mensajes.
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "apps.accounts.validators.PasswordRequirementsValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
 LANGUAGE_CODE = "es"

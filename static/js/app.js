@@ -301,13 +301,38 @@
       pw2.setAttribute("aria-describedby", [...describedBy, ...(on ? [matchError.id] : [])].join(" "));
     };
     const mismatch = () => pw1.value && pw2.value && pw1.value !== pw2.value;
+
+    // Checklist en vivo: mismas reglas que apps/accounts/validators.py (unmet_rules)
+    const rulesList = $("[data-password-rules]", pwForm);
+    if (rulesList) {
+      const min = Number(rulesList.dataset.minLength);
+      const RULES = {
+        length: (v) => v.length >= min,
+        letter: (v) => /\p{L}/u.test(v),
+        number: (v) => /[0-9]/.test(v),
+        special: (v) => /[^\p{L}\p{N}\s]/u.test(v),
+      };
+      const paint = () => {
+        $$("[data-rule]", rulesList).forEach((item) => {
+          const ok = RULES[item.dataset.rule](pw1.value);
+          $("i", item).className = `ph ${ok ? "ph-check-circle text-success" : "ph-circle text-ink-faint"} text-base`;
+          $("[data-rule-state]", item).textContent = ok ? ", cumplido" : ", pendiente";
+        });
+      };
+      pw1.addEventListener("input", paint);
+      paint();
+    }
     // Se evalúa al salir del campo, no mientras se escribe; una vez visible, desaparece en cuanto coinciden
     pw2.addEventListener("blur", () => setMismatch(mismatch()));
     pw1.addEventListener("blur", () => { if (pw2.value) setMismatch(mismatch()); });
     pwForm.addEventListener("input", (event) => {
-      if (event.target === pw2 && $(`#${pw2.id}_error`)) {
-        $(`#${pw2.id}_error`).remove(); // el error del servidor se refería al valor anterior
-        describedBy.splice(0, describedBy.length, ...describedBy.filter((id) => id !== `${pw2.id}_error`));
+      // El error del servidor se refería al valor anterior: se quita al volver a escribir
+      if ([pw1, pw2].includes(event.target) && $(`#${event.target.id}_error`)) {
+        const input = event.target;
+        $(`#${input.id}_error`).remove();
+        input.removeAttribute("aria-invalid");
+        if (input === pw2) describedBy.splice(0, describedBy.length, ...describedBy.filter((id) => id !== `${pw2.id}_error`));
+        else input.setAttribute("aria-describedby", (input.getAttribute("aria-describedby") || "").replace(`${input.id}_error`, "").trim());
       }
       if (!matchError.hidden) setMismatch(mismatch());
     });

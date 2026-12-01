@@ -1,5 +1,6 @@
 {% comment %}Campo de formulario: etiqueta arriba, ayuda y errores debajo, enlazados por aria-describedby.
-`toggle=True` agrega el botón de ojo para mostrar u ocultar una contraseña.{% endcomment %}
+`toggle=True` agrega el botón de ojo para mostrar u ocultar una contraseña.
+`rules` y `min_length` muestran la checklist de requisitos bajo el campo.{% endcomment %}
 <div class="{{ class|default:'' }}">
   <label for="{{ field.id_for_label }}" class="label">
     {{ field.label }}{% if field.field.required or field.field.show_required %}<span class="text-ink-soft" aria-hidden="true"> *</span>{% endif %}
@@ -14,6 +15,7 @@
   {% else %}
     {{ field }}
   {% endif %}
+  {% if rules %}{% include "partials/password_rules.html" %}{% endif %}
   {% if field.help_text %}<p id="{{ field.auto_id }}_help" class="help">{{ field.help_text }}</p>{% endif %}
   {% if field.errors %}
     <div id="{{ field.auto_id }}_error">
