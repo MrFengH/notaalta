@@ -3,6 +3,7 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block content %}
+<div data-catalog-swap>
 <div class="container-page pt-6">
   <nav aria-label="Ruta de navegación" class="text-sm text-ink-soft">
     <ol class="flex flex-wrap items-center gap-1.5">
@@ -96,4 +97,5 @@
     {% include "catalog/_filters.html" with idp="f-mob" autosubmit=False %}
   </div>
 </dialog>
+</div>
 {% endblock %}

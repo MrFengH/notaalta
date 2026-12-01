@@ -26,7 +26,11 @@ class StyledFormMixin:
             if css:
                 widget.attrs["class"] = f"{css} {widget.attrs.get('class', '')}".strip()
             if field.help_text:
-                widget.attrs["aria-describedby"] = f"{self[name].auto_id}_help"
+                widget.attrs["aria-describedby"] = f"{self.field_id(name)}_help"
+
+    def field_id(self, name):
+        # Sin self[name]: crearlo aquí guardaba en caché la etiqueta y la ayuda antes de que las subclases las cambiaran.
+        return self.auto_id % self.add_prefix(name) if self.auto_id and "%s" in str(self.auto_id) else self.add_prefix(name)
 
     def full_clean(self):
         # Marca los errores tras validar; hacerlo en __init__ validaba antes de que las subclases configuraran sus campos.
@@ -35,7 +39,7 @@ class StyledFormMixin:
             if name in self.fields:
                 attrs = self.fields[name].widget.attrs
                 attrs["aria-invalid"] = "true"
-                attrs["aria-describedby"] = f"{attrs.get('aria-describedby', '')} {self[name].auto_id}_error".strip()
+                attrs["aria-describedby"] = f"{attrs.get('aria-describedby', '')} {self.field_id(name)}_error".strip()
 
 
 class ContactForm(StyledFormMixin, forms.ModelForm):

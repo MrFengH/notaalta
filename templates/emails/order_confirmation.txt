@@ -1,0 +1,28 @@
+{% load store %}{% autoescape off %}Hola, {{ order.full_name }}:
+
+Recibimos tu pedido {{ order.number }}. Estado: {{ order.get_status_display }}.
+
+{% for item in order.items.all %}- {{ item.product_name }} × {{ item.quantity }}: {{ item.line_total|money }}
+{% endfor %}
+Subtotal: {{ order.subtotal|money }}{% if order.discount %}
+Cupón {{ order.coupon_code }}: -{{ order.discount|money }}{% endif %}
+Envío: {% if order.shipping_cost %}{{ order.shipping_cost|money }}{% else %}Gratis{% endif %}
+Total: {{ order.total|money }} ({{ STORE.tax_label }})
+
+Pago: {{ order.get_payment_method_display }}{% if order.payment_reference %} ({{ order.payment_reference }}){% endif %}
+{% if order.payment_method == "ach" %}
+Para confirmar tu pedido, transfiere {{ order.total|money }} a:
+  {{ STORE.ach.bank }} · {{ STORE.ach.account_type }} {{ STORE.ach.account }}
+  A nombre de {{ STORE.ach.holder }}
+  Referencia: {{ order.number }}
+{% elif order.payment_method == "contra_entrega" %}
+Pagarás {{ order.total|money }} al recibir el pedido, en efectivo o con tarjeta.
+{% endif %}
+Entrega: {{ order.get_shipping_method_display }}
+{% if order.shipping_method == "retiro" %}Retira en: {{ STORE.pickup.address }}
+Horario: {{ STORE.pickup.hours }}. Te avisaremos cuando esté listo.{% else %}{{ order.address }}, {{ order.district }}, {{ order.get_province_display }}{% if order.reference %} (Ref.: {{ order.reference }}){% endif %}{% endif %}
+
+Sigue tu pedido: {{ order_url }}
+
+{{ STORE.name }} · {{ STORE.phone }} · {{ STORE.email }}
+{% endautoescape %}

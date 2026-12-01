@@ -56,8 +56,9 @@
     </section>
     <aside class="space-y-6 text-sm">
       <div><h2 class="font-semibold">Entrega</h2><p class="mt-1">{{ order.get_shipping_method_display }}</p>
-        {% if order.shipping_method != "retiro" %}<p class="mt-1 text-ink-soft">{{ order.full_name }}<br>{{ order.address }}<br>{{ order.district }}, {{ order.get_province_display }}</p>{% endif %}</div>
-      <div><h2 class="font-semibold">Pago</h2><p class="mt-1">{{ order.get_payment_method_display }}</p></div>
+        {% if order.shipping_method == "retiro" %}<p class="mt-1 text-ink-soft">{{ STORE.pickup.address }}<br>{{ STORE.pickup.hours }}</p>{% else %}<p class="mt-1 text-ink-soft">{{ order.full_name }}<br>{{ order.address }}<br>{{ order.district }}, {{ order.get_province_display }}</p>{% endif %}</div>
+      <div><h2 class="font-semibold">Pago</h2><p class="mt-1">{{ order.get_payment_method_display }}</p>{% if order.payment_reference %}<p class="mt-1 text-ink-soft">{{ order.payment_reference }}</p>{% endif %}
+        {% if order.payment_method == "ach" and order.status == "pendiente" %}<p class="mt-2 text-ink-soft">Transfiere {{ order.total|money }} a {{ STORE.ach.bank }}, {{ STORE.ach.account_type }} {{ STORE.ach.account }}, a nombre de {{ STORE.ach.holder }}. Referencia: {{ order.number }}.</p>{% endif %}</div>
       <div><h2 class="font-semibold">¿Algún problema?</h2><p class="mt-1 text-ink-soft">Escríbenos citando {{ order.number }}.</p><a href="{% url 'core:contact' %}" class="link mt-1 inline-block">Contactar a la tienda</a></div>
     </aside>
   </div>

@@ -1,7 +1,9 @@
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import models
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
+from django.db.models import F
 from django.urls import reverse
 
 from apps.catalog.models import Product
@@ -34,6 +36,17 @@ SHIPPING_DETAILS = {
     ShippingMethod.INTERIOR: {"cost": Decimal("9.00"), "eta": "3 a 5 días hábiles", "free_from": None},
     ShippingMethod.RETIRO: {"cost": Decimal("0.00"), "eta": "Listo en 4 horas", "free_from": None},
 }
+
+
+CITY_PROVINCES = {"panama", "panama-oeste"}
+
+
+def shipping_methods_for(province):
+    """Envíos disponibles según la provincia; retiro en tienda siempre está disponible."""
+    if not province:
+        return list(ShippingMethod)
+    local = ShippingMethod.CIUDAD if province in CITY_PROVINCES else ShippingMethod.INTERIOR
+    return [local, ShippingMethod.RETIRO]
 
 
 def shipping_cost(method, subtotal):
@@ -74,6 +87,7 @@ class Order(models.Model):
     reference = models.CharField("punto de referencia", max_length=200, blank=True)
     shipping_method = models.CharField("envío", max_length=20, choices=ShippingMethod.choices)
     payment_method = models.CharField("pago", max_length=20, choices=PaymentMethod.choices)
+    payment_reference = models.CharField("referencia de pago", max_length=80, blank=True)
     status = models.CharField("estado", max_length=20, choices=Status.choices, default=Status.PENDIENTE)
     coupon_code = models.CharField("cupón", max_length=30, blank=True)
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
@@ -91,6 +105,29 @@ class Order(models.Model):
 
     def __str__(self):
         return self.number
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        order = super().from_db(db, field_names, values)
+        order._saved_status = order.status
+        return order
+
+    def clean(self):
+        if getattr(self, "_saved_status", None) == self.Status.CANCELADO and self.status != self.Status.CANCELADO:
+            raise ValidationError({"status": "Un pedido cancelado no se puede reactivar; sus unidades ya volvieron al inventario."})
+
+    def save(self, *args, **kwargs):
+        # Al pasar a cancelado se devuelven las unidades; solo en esa transición, así no se repone dos veces.
+        cancelling = (
+            self.pk and self.status == self.Status.CANCELADO
+            and getattr(self, "_saved_status", None) not in (None, self.Status.CANCELADO)
+        )
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            if cancelling:
+                for item in self.items.exclude(product=None):
+                    Product.objects.filter(pk=item.product_id).update(stock=F("stock") + item.quantity)
+        self._saved_status = self.status
 
     @property
     def number(self):

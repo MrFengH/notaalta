@@ -1,0 +1,45 @@
+{% load store %}<!doctype html>
+<html lang="es">
+<body style="margin:0;background:#f1f2ee;font-family:Arial,Helvetica,sans-serif;color:#1c2622;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f2ee;padding:24px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fafaf8;border:1px solid #d5dad2;">
+        <tr><td style="background:#23463c;color:#ffffff;padding:20px 24px;font-size:20px;font-weight:bold;">{{ STORE.name }}</td></tr>
+        <tr><td style="padding:24px;">
+          <h1 style="margin:0 0 8px;font-size:22px;">Gracias por tu compra, {{ order.full_name }}</h1>
+          <p style="margin:0 0 16px;color:#56625c;">Pedido <strong style="color:#1c2622;">{{ order.number }}</strong> · {{ order.get_status_display }}</p>
+
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #d5dad2;font-size:14px;">
+            {% for item in order.items.all %}
+            <tr><td style="padding:8px 0;border-bottom:1px solid #d5dad2;">{{ item.product_name }} <span style="color:#56625c;">× {{ item.quantity }}</span></td>
+                <td align="right" style="padding:8px 0;border-bottom:1px solid #d5dad2;">{{ item.line_total|money }}</td></tr>
+            {% endfor %}
+            <tr><td style="padding:6px 0;color:#56625c;">Subtotal</td><td align="right">{{ order.subtotal|money }}</td></tr>
+            {% if order.discount %}<tr><td style="padding:6px 0;color:#b8431f;">Cupón {{ order.coupon_code }}</td><td align="right" style="color:#b8431f;">-{{ order.discount|money }}</td></tr>{% endif %}
+            <tr><td style="padding:6px 0;color:#56625c;">Envío</td><td align="right">{% if order.shipping_cost %}{{ order.shipping_cost|money }}{% else %}Gratis{% endif %}</td></tr>
+            <tr><td style="padding:10px 0;font-weight:bold;border-top:1px solid #d5dad2;">Total</td><td align="right" style="font-weight:bold;font-size:18px;border-top:1px solid #d5dad2;">{{ order.total|money }}</td></tr>
+          </table>
+          <p style="margin:4px 0 20px;text-align:right;font-size:12px;color:#56625c;">{{ STORE.tax_label }}</p>
+
+          <p style="margin:0 0 4px;font-weight:bold;">Pago</p>
+          <p style="margin:0 0 16px;">{{ order.get_payment_method_display }}{% if order.payment_reference %} <span style="color:#56625c;">({{ order.payment_reference }})</span>{% endif %}</p>
+          {% if order.payment_method == "ach" %}
+          <div style="margin:0 0 16px;padding:12px;background:#fbefd6;color:#7a4e00;font-size:14px;">
+            Para confirmar tu pedido, transfiere <strong>{{ order.total|money }}</strong> a {{ STORE.ach.bank }}, {{ STORE.ach.account_type }} {{ STORE.ach.account }}, a nombre de {{ STORE.ach.holder }}. Usa <strong>{{ order.number }}</strong> como referencia.
+          </div>
+          {% elif order.payment_method == "contra_entrega" %}
+          <p style="margin:0 0 16px;font-size:14px;color:#56625c;">Pagarás {{ order.total|money }} al recibir el pedido, en efectivo o con tarjeta.</p>
+          {% endif %}
+
+          <p style="margin:0 0 4px;font-weight:bold;">Entrega</p>
+          <p style="margin:0 0 20px;">{{ order.get_shipping_method_display }}<br>
+            <span style="color:#56625c;">{% if order.shipping_method == "retiro" %}{{ STORE.pickup.address }}<br>{{ STORE.pickup.hours }}. Te avisaremos cuando esté listo.{% else %}{{ order.address }}, {{ order.district }}, {{ order.get_province_display }}{% if order.reference %}<br>Ref.: {{ order.reference }}{% endif %}{% endif %}</span></p>
+
+          <a href="{{ order_url }}" style="display:inline-block;background:#23463c;color:#ffffff;text-decoration:none;padding:12px 20px;font-weight:bold;">Seguir mi pedido</a>
+        </td></tr>
+        <tr><td style="padding:16px 24px;border-top:1px solid #d5dad2;font-size:12px;color:#56625c;">{{ STORE.name }} · {{ STORE.phone }} · {{ STORE.email }}</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

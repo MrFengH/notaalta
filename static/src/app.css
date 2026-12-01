@@ -92,7 +92,15 @@
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* Cambio de página suave en lugar del parpadeo blanco (navegadores que lo soportan) */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
+
+/* Catálogo mientras carga el nuevo listado */
+[data-catalog-swap][aria-busy="true"] { opacity: 0.6; transition: opacity 150ms; }
 
 /* ---------------------------------------------------------------------------
    Componentes compartidos (tienda y panel)

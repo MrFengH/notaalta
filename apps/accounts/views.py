@@ -1,9 +1,11 @@
 from django.contrib import messages
-from django.contrib.auth import login
+from urllib.parse import urlencode
+
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from apps.orders.models import Order
@@ -28,13 +30,13 @@ def register(request):
     form = RegisterForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
-        login(request, user)
-        messages.success(request, f"Te damos la bienvenida, {user.first_name}. Tu cuenta está lista.")
+        messages.success(request, f"Tu cuenta está lista, {user.first_name}. Inicia sesión para continuar.")
+        login_url = reverse("accounts:login")
         next_url = request.GET.get("next", "")
         if url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-            return redirect(next_url)
-        return redirect("accounts:profile")
-    return render(request, "accounts/register.html", {"form": form})
+            login_url += f"?{urlencode({'next': next_url})}"
+        return redirect(login_url)
+    return render(request, "accounts/register.html", {"form": form, "next": request.GET.get("next", "")})
 
 
 @login_required

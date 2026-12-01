@@ -1,18 +1,30 @@
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import Http404
+from django.db.models import F
 from django.shortcuts import get_object_or_404, redirect, render
 
 from apps.cart.cart import Cart
 from apps.catalog.models import Product
 
+from . import payments
+from .emails import send_order_confirmation
 from .forms import CheckoutForm
-from .models import SHIPPING_DETAILS, Order, OrderItem, PaymentMethod, ShippingMethod, shipping_cost
+from .models import (
+    CITY_PROVINCES, SHIPPING_DETAILS, Order, OrderItem, PaymentMethod, ShippingMethod, shipping_cost,
+    shipping_methods_for,
+)
+
+
+class OutOfStock(Exception):
+    """Otra compra se llevó las unidades entre la validación y el descuento."""
+
+
+class PaymentDeclined(Exception):
+    pass
 
 
 def _initial_from_user(user):
-    if not user.is_authenticated:
-        return {}
     initial = {"full_name": user.get_full_name(), "email": user.email}
     profile = getattr(user, "profile", None)
     if profile:
@@ -35,13 +47,43 @@ def _shipping_options(subtotal):
 
 
 PAYMENT_HINTS = {
-    PaymentMethod.TARJETA: "Visa o Mastercard. Pago simulado en esta demo.",
-    PaymentMethod.YAPPY: "Recibirás la solicitud de pago en tu app Yappy.",
-    PaymentMethod.ACH: "Te enviamos los datos de la cuenta por correo.",
-    PaymentMethod.CONTRA_ENTREGA: "Efectivo o tarjeta al recibir. Solo Ciudad de Panamá.",
+    PaymentMethod.TARJETA: "Visa o Mastercard. Se cobra al confirmar.",
+    PaymentMethod.YAPPY: "Se cobra al confirmar desde tu cuenta Yappy.",
+    PaymentMethod.ACH: "Te enviamos los datos de la cuenta. El pedido se prepara al recibir la transferencia.",
+    PaymentMethod.CONTRA_ENTREGA: "Efectivo o tarjeta al recibir. Solo envío en Ciudad de Panamá.",
 }
 
 
+def _place_order(request, form, cart):
+    """Reserva el stock, cobra y guarda el pedido en una sola transacción."""
+    with transaction.atomic():
+        order = form.save(commit=False)
+        order.user = request.user
+        order.subtotal = cart.subtotal
+        order.discount = cart.discount
+        order.coupon_code = cart.coupon.code if cart.discount else ""
+        order.shipping_cost = shipping_cost(order.shipping_method, cart.total)
+        order.total = cart.total + order.shipping_cost
+        order.save()
+        for line in cart.lines:
+            # Descuento condicional: si otra compra ya se llevó las unidades, no se actualiza ninguna fila.
+            if not Product.objects.filter(pk=line.product.pk, stock__gte=line.quantity).update(stock=F("stock") - line.quantity):
+                raise OutOfStock
+            OrderItem.objects.create(
+                order=order, product=line.product, product_name=str(line.product),
+                unit_price=line.unit_price, quantity=line.quantity,
+            )
+        result = form.charge()
+        if not result.approved:
+            raise PaymentDeclined(result.message)
+        if order.payment_method in (PaymentMethod.TARJETA, PaymentMethod.YAPPY):
+            order.status = Order.Status.PAGADO
+        order.payment_reference = result.reference
+        order.save(update_fields=["status", "payment_reference"])
+    return order
+
+
+@login_required
 def checkout(request):
     cart = Cart(request)
     if not cart.lines:
@@ -50,45 +92,33 @@ def checkout(request):
 
     form = CheckoutForm(request.POST or None, initial=_initial_from_user(request.user))
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            products = Product.objects.select_for_update().in_bulk([l.product.pk for l in cart.lines])
-            short = [l for l in cart.lines if products[l.product.pk].stock < l.quantity]
+        short = [l for l in cart.lines if l.product.stock < l.quantity]
+        try:
             if short:
-                for line in short:
-                    cart.set(line.product, products[line.product.pk].stock)
-                messages.error(request, "Algunos productos cambiaron de disponibilidad. Ajustamos las cantidades; revisa tu carrito.")
-                return redirect("cart:detail")
-
-            order = form.save(commit=False)
-            order.user = request.user if request.user.is_authenticated else None
-            order.subtotal = cart.subtotal
-            order.discount = cart.discount
-            order.coupon_code = cart.coupon.code if cart.discount else ""
-            order.shipping_cost = shipping_cost(order.shipping_method, cart.total)
-            order.total = cart.total + order.shipping_cost
-            if order.payment_method in (PaymentMethod.TARJETA, PaymentMethod.YAPPY):
-                order.status = Order.Status.PAGADO  # pago simulado aprobado
-            order.save()
+                raise OutOfStock
+            order = _place_order(request, form, cart)
+        except OutOfStock:
             for line in cart.lines:
-                OrderItem.objects.create(
-                    order=order, product=line.product, product_name=str(line.product),
-                    unit_price=line.unit_price, quantity=line.quantity,
-                )
-                product = products[line.product.pk]
-                product.stock -= line.quantity
-                product.save(update_fields=["stock"])
-
-        if request.user.is_authenticated and hasattr(request.user, "profile"):
-            profile = request.user.profile
-            if not profile.address:
+                fresh = Product.objects.get(pk=line.product.pk)
+                if fresh.stock < line.quantity:
+                    cart.set(fresh, fresh.stock)
+            messages.error(request, "Algunos productos cambiaron de disponibilidad. Ajustamos las cantidades; revisa tu carrito.")
+            return redirect("cart:detail")
+        except PaymentDeclined as declined:
+            form.add_error("payment_method", f"{declined} No se hizo ningún cargo; prueba con otro medio de pago.")
+        else:
+            profile = getattr(request.user, "profile", None)
+            if profile and not profile.address and order.address:
                 for field in ("phone", "province", "district", "address", "reference"):
                     setattr(profile, field, form.cleaned_data[field])
                 profile.save()
-        cart.clear()
-        request.session["last_order_id"] = order.pk
-        return redirect("orders:confirmation", order_id=order.pk)
+            cart.clear()
+            if not send_order_confirmation(order, request):
+                messages.warning(request, "Tu pedido quedó registrado, pero no pudimos enviar el comprobante por correo. Puedes verlo en tu perfil.")
+            return redirect("orders:confirmation", order_id=order.pk)
 
-    shipping_value = form["shipping_method"].value() or ShippingMethod.CIUDAD
+    province = form["province"].value()
+    shipping_value = form["shipping_method"].value() or shipping_methods_for(province)[0]
     payment_value = form["payment_method"].value() or PaymentMethod.TARJETA
     return render(
         request,
@@ -98,21 +128,19 @@ def checkout(request):
             "cart": cart,
             "shipping_options": _shipping_options(cart.total),
             "shipping_value": shipping_value,
+            "city_provinces": " ".join(sorted(CITY_PROVINCES)),
             "payment_options": [
                 {"value": m.value, "label": m.label, "hint": PAYMENT_HINTS[m]} for m in PaymentMethod
             ],
             "payment_value": payment_value,
+            "test_cards": {"ok": payments.TEST_CARD_OK, "declined": payments.TEST_CARD_DECLINED, "yappy_declined": payments.TEST_YAPPY_DECLINED},
             "initial_shipping_cost": shipping_cost(shipping_value, cart.total),
             "initial_total": cart.total + shipping_cost(shipping_value, cart.total),
         },
     )
 
 
+@login_required
 def confirmation(request, order_id):
-    order = get_object_or_404(Order.objects.prefetch_related("items"), pk=order_id)
-    allowed = request.session.get("last_order_id") == order.pk or (
-        request.user.is_authenticated and order.user_id == request.user.pk
-    )
-    if not allowed:
-        raise Http404
+    order = get_object_or_404(Order.objects.prefetch_related("items"), pk=order_id, user=request.user)
     return render(request, "orders/confirmation.html", {"order": order})

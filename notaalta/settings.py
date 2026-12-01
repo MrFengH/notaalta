@@ -103,4 +103,23 @@ STORE = {
     "free_shipping_from": 60,
     "phone": "+507 6000-0000",
     "email": "hola@notaalta.example",
+    "pickup": {
+        "address": "Calle 50 y Vía Porras, Edificio Nota Alta, local 2, San Francisco, Ciudad de Panamá",
+        "hours": "Lunes a sábado, 10:00 a 19:00",
+    },
+    # Datos de demostración para transferencias ACH
+    "ach": {"bank": "Banco General", "account_type": "Cuenta corriente", "account": "03-01-01-000000-0", "holder": "Nota Alta, S.A."},
 }
+
+# Correo: en desarrollo se imprime en la consola; en el servidor se configura SMTP con variables de entorno.
+EMAIL_BACKEND = os.environ.get(
+    "DJANGO_EMAIL_BACKEND",
+    "django.core.mail.backends.smtp.EmailBackend" if os.environ.get("EMAIL_HOST") else "django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Nota Alta <hola@notaalta.example>")

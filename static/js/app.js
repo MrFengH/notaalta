@@ -103,12 +103,76 @@
   });
 
   /* ---------- Filtros del catálogo: aplicar al cambiar ---------- */
-  $$("[data-autosubmit]").forEach((form) => {
-    form.addEventListener("change", (event) => {
-      if (event.target.matches("input[type=number]")) return; // precio: se aplica con el botón
-      form.requestSubmit();
-    });
+  document.addEventListener("change", (event) => {
+    const form = event.target.closest("[data-autosubmit]");
+    if (!form || event.target.matches("input[type=number]")) return; // precio: se aplica con el botón
+    form.requestSubmit();
   });
+
+  /* ---------- Catálogo sin recarga: filtros, orden y páginas reemplazan solo el listado ---------- */
+  const CATALOG_PATH = /^\/(tienda|categoria|marca)\//;
+  const swapRoot = () => $("[data-catalog-swap]");
+  let pending = null;
+  let latest = 0;
+
+  const loadCatalog = async (url, { push = true } = {}) => {
+    pending?.abort();
+    pending = new AbortController();
+    const ticket = ++latest;
+    swapRoot().setAttribute("aria-busy", "true");
+    try {
+      const response = await fetch(url, { signal: pending.signal, headers: { "X-Requested-With": "fetch" } });
+      if (!response.ok) throw new Error(response.statusText);
+      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      const fresh = $("[data-catalog-swap]", doc);
+      if (!fresh) throw new Error("sin listado");
+      // Solo se aplica la respuesta más reciente; la URL cambia junto con el contenido
+      const apply = () => {
+        if (ticket !== latest) return;
+        swapRoot().replaceWith(fresh);
+        document.title = doc.title;
+        if (push) history.pushState({ catalog: true }, "", url);
+      };
+      if (document.startViewTransition) await document.startViewTransition(apply).updateCallbackDone;
+      else apply();
+      const heading = $("#results-heading");
+      if (heading && heading.getBoundingClientRect().top < 0) heading.scrollIntoView({ block: "start" });
+    } catch (error) {
+      if (error.name !== "AbortError") location.href = url; // si algo falla, navegación normal
+    } finally {
+      swapRoot()?.removeAttribute("aria-busy");
+    }
+  };
+
+  const isCatalogUrl = (url) => url.origin === location.origin && CATALOG_PATH.test(url.pathname);
+
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("[data-catalog-swap] a[href]");
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const url = new URL(link.href, location.href);
+    if (!isCatalogUrl(url)) return;
+    event.preventDefault();
+    link.closest("dialog")?.close();
+    loadCatalog(url.href);
+  });
+
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!form.closest("[data-catalog-swap]") || form.method.toLowerCase() !== "get") return;
+    const url = new URL(form.action, location.href);
+    if (!isCatalogUrl(url)) return;
+    event.preventDefault();
+    url.search = new URLSearchParams(new FormData(form)).toString();
+    form.closest("dialog")?.close();
+    loadCatalog(url.href);
+  });
+
+  if (swapRoot()) {
+    history.replaceState({ catalog: true }, "");
+    window.addEventListener("popstate", (event) => {
+      if (event.state?.catalog) loadCatalog(location.href, { push: false });
+    });
+  }
 
   /* ---------- Galería del detalle de producto ---------- */
   const gallery = $("[data-gallery]");
@@ -155,6 +219,89 @@
       if (event.target.name === "shipping_method") refresh();
     });
     refresh();
+  }
+
+  /* ---------- Checkout: envíos según provincia, dirección según envío, campos según pago ---------- */
+  const checkout = $("[data-checkout]");
+  if (checkout) {
+    const cityProvinces = checkout.dataset.cityProvinces.split(" ");
+    const province = $("select[name=province]", checkout);
+    const hint = $("[data-shipping-hint]", checkout);
+    const radio = (name, value) => $(`input[name=${name}][value=${value}]`, checkout);
+    const setOption = (label, enabled) => {
+      label.hidden = !enabled;
+      $("input", label).disabled = !enabled;
+    };
+
+    const update = () => {
+      const p = province.value;
+      const local = !p ? null : cityProvinces.includes(p) ? "ciudad" : "interior";
+      $$("[data-shipping-option]", checkout).forEach((label) => {
+        const method = label.dataset.shippingOption;
+        setOption(label, !local || method === "retiro" || method === local);
+      });
+      hint.textContent = !p
+        ? "Elige tu provincia para ver las opciones de envío."
+        : local === "ciudad" ? "Entrega en Panamá y Panamá Oeste, o retiro en tienda." : "Entrega en el interior del país, o retiro en tienda.";
+      let shipping = $("input[name=shipping_method]:checked:not(:disabled)", checkout);
+      if (!shipping) {
+        shipping = $("input[name=shipping_method]:not(:disabled)", checkout);
+        shipping.checked = true;
+        shipping.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      const pickup = shipping.value === "retiro";
+      $("[data-address-fields]", checkout).hidden = pickup;
+      $("[data-pickup-info]", checkout).hidden = !pickup;
+
+      const cod = $("[data-payment-option=contra_entrega]", checkout);
+      setOption(cod, shipping.value === "ciudad");
+      if (radio("payment_method", "contra_entrega").checked && shipping.value !== "ciudad") radio("payment_method", "tarjeta").checked = true;
+      const payment = $("input[name=payment_method]:checked", checkout)?.value;
+      $$("[data-payment-panel]", checkout).forEach((panel) => { panel.hidden = panel.dataset.paymentPanel !== payment; });
+    };
+
+    checkout.addEventListener("change", (event) => {
+      if (["province", "shipping_method", "payment_method"].includes(event.target.name)) update();
+    });
+    update();
+  }
+
+  /* ---------- Un solo envío: evita pedidos duplicados por doble clic ---------- */
+  document.addEventListener("submit", (event) => {
+    const button = $("[data-submit-once]", event.target);
+    if (!button || event.defaultPrevented) return;
+    if (button.dataset.sent) { event.preventDefault(); return; }
+    button.dataset.sent = "1";
+    button.setAttribute("aria-busy", "true");
+    button.innerHTML = '<i class="ph ph-circle-notch animate-spin" aria-hidden="true"></i>Confirmando';
+  });
+
+  /* ---------- Registro: condiciones de la contraseña en vivo ---------- */
+  const pwForm = $("[data-password-form]");
+  if (pwForm) {
+    const pw1 = $("input[name=password1]", pwForm);
+    const pw2 = $("input[name=password2]", pwForm);
+    const field = (name) => ($(`input[name=${name}]`, pwForm)?.value || "").trim().toLowerCase();
+    const mark = (rule, ok) => {
+      const item = $(`[data-rule=${rule}]`, pwForm);
+      $("i", item).className = `ph ${ok ? "ph-check-circle text-success" : "ph-circle"}`;
+      item.classList.toggle("text-ink", ok);
+      $("[data-rule-state]", item).textContent = ok ? ", cumplida" : ", pendiente";
+    };
+    const check = () => {
+      const value = pw1.value;
+      const lower = value.toLowerCase();
+      const personal = [field("first_name"), field("last_name"), field("email").split("@")[0]].filter((s) => s.length >= 3);
+      mark("length", value.length >= 8);
+      mark("letters", value.length > 0 && !/^\d+$/.test(value));
+      mark("personal", value.length > 0 && !personal.some((s) => lower.includes(s)));
+      mark("match", pw2.value.length > 0 && pw2.value === value);
+    };
+    pwForm.addEventListener("input", check);
+    check();
+    $("[data-password-toggle]", pwForm).addEventListener("change", (event) => {
+      [pw1, pw2].forEach((input) => { input.type = event.target.checked ? "text" : "password"; });
+    });
   }
 
   /* ---------- Resumen de errores: llevar el foco al cargar ---------- */

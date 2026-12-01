@@ -54,7 +54,11 @@ static/            src/app.css (Tailwind v4), css/app.css (compilado), js/app.js
 
 ## Notas
 
-- Pagos y envíos son simulados: tarjeta y Yappy marcan el pedido como pagado; ACH y contra entrega quedan pendientes.
+- Para pagar hay que iniciar sesión; el carrito funciona sin cuenta y se conserva al entrar.
+- Pasarela de pago simulada (`apps/orders/payments.py`): tarjeta `4242 4242 4242 4242` aprueba y `4000 0000 0000 0002` rechaza (cualquier fecha futura y CVC de 3 dígitos); en Yappy, el celular `6000-0002` rechaza. Tarjeta y Yappy aprobados quedan pagados; ACH y contra entrega quedan pendientes hasta que el panel los confirme. Los datos de la tarjeta no se guardan.
+- Envíos según provincia: Panamá y Panamá Oeste tienen envío en Ciudad de Panamá; el resto, envío al interior. El retiro en tienda está disponible en todas y no pide dirección. Contra entrega solo con envío en Ciudad de Panamá.
+- Cancelar un pedido devuelve sus unidades al inventario una sola vez; un pedido cancelado no se puede reactivar.
+- Comprobante por correo al confirmar el pedido. En desarrollo se imprime en la consola; en el servidor se activa con las variables `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` y `DEFAULT_FROM_EMAIL`.
 - Precios en USD con ITBMS incluido. Envío gratis en Ciudad de Panamá desde $60.
 - Fotografías de Unsplash y Pexels (licencias libres). "Petit Atelier" es una marca ficticia de demostración; precios y pedidos son de ejemplo.
 - Los iconos (Phosphor) y la tipografía (Schibsted Grotesk) se cargan desde CDN.

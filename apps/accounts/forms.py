@@ -36,7 +36,7 @@ class RegisterForm(StyledFormMixin, UserCreationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["password1"].label = "Contraseña"
-        self.fields["password1"].help_text = "Mínimo 8 caracteres; evita contraseñas comunes o solo números."
+        self.fields["password1"].help_text = ""  # las condiciones se muestran como lista en la plantilla
         self.fields["password2"].label = "Repite la contraseña"
         self.fields["password2"].help_text = ""
         for name in ("password1", "password2"):
@@ -49,7 +49,7 @@ class RegisterForm(StyledFormMixin, UserCreationForm):
         else:
             attrs.pop("aria-describedby", None)
         if "aria-describedby" not in self.fields["password1"].widget.attrs:
-            self.fields["password1"].widget.attrs["aria-describedby"] = f"{self['password1'].auto_id}_help"
+            self.fields["password1"].widget.attrs["aria-describedby"] = f"{self.field_id('password1')}_help"
 
     def clean_email(self):
         email = self.cleaned_data["email"].lower()

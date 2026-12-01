@@ -12,11 +12,8 @@
     <li class="text-ink-soft">3. Confirmación</li>
   </ol>
   <h1 class="mt-4 text-4xl font-semibold sm:text-5xl">Finalizar compra</h1>
-  {% if not user.is_authenticated %}
-    <p class="mt-3 text-ink-soft">¿Ya tienes cuenta? <a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}" class="link font-medium text-ink">Inicia sesión</a> para usar tus datos guardados y ver el pedido en tu perfil.</p>
-  {% endif %}
 
-  <form method="post" novalidate class="mt-8 grid gap-10 lg:grid-cols-12 lg:gap-12">
+  <form method="post" novalidate class="mt-8 grid gap-10 lg:grid-cols-12 lg:gap-12" data-checkout data-city-provinces="{{ city_provinces }}">
     {% csrf_token %}
     <div class="space-y-10 lg:col-span-7">
       {% if form.errors %}
@@ -39,38 +36,45 @@
       </fieldset>
 
       <fieldset>
-        <legend class="mb-5 text-xl font-semibold">Dirección de entrega</legend>
+        <legend class="mb-5 text-xl font-semibold">Entrega</legend>
         <div class="grid gap-5 sm:grid-cols-2">
           {% include "partials/field.html" with field=form.province %}
+        </div>
+
+        <div class="mt-6" role="radiogroup" aria-labelledby="shipping-label" {% if form.shipping_method.errors %}aria-describedby="{{ form.shipping_method.auto_id }}_error"{% endif %}>
+          <p class="font-semibold" id="shipping-label">Método de envío</p>
+          <p class="mt-1 mb-3 text-sm text-ink-soft" data-shipping-hint>Las opciones de envío dependen de la provincia.</p>
+          <div class="grid gap-3">
+            {% for opt in shipping_options %}
+              <label class="choice" data-shipping-option="{{ opt.value }}">
+                <input type="radio" name="shipping_method" value="{{ opt.value }}" data-cost="{{ opt.cost|unlocalize }}" {% if opt.value == shipping_value %}checked{% endif %} id="{{ form.shipping_method.auto_id }}{% if not forloop.first %}_{{ forloop.counter0 }}{% endif %}">
+                <span class="flex-1">
+                  <span class="block font-semibold">{{ opt.label }}</span>
+                  <span class="text-sm text-ink-soft">{{ opt.eta }}{% if opt.free_from and opt.cost %}. Gratis desde ${{ opt.free_from|floatformat:0 }}{% endif %}</span>
+                </span>
+                <span class="price">{% if opt.cost %}{{ opt.cost|money }}{% else %}Gratis{% endif %}</span>
+              </label>
+            {% endfor %}
+          </div>
+          {% if form.shipping_method.errors %}<p id="{{ form.shipping_method.auto_id }}_error" class="field-error"><i class="ph ph-warning-circle mt-0.5" aria-hidden="true"></i>{{ form.shipping_method.errors|first }}</p>{% endif %}
+        </div>
+
+        <div class="mt-6 grid gap-5 sm:grid-cols-2" data-address-fields {% if shipping_value == "retiro" %}hidden{% endif %}>
           {% include "partials/field.html" with field=form.district %}
           {% include "partials/field.html" with field=form.address class="sm:col-span-2" %}
           {% include "partials/field.html" with field=form.reference class="sm:col-span-2" %}
         </div>
-      </fieldset>
-
-      <fieldset {% if form.shipping_method.errors %}aria-describedby="{{ form.shipping_method.auto_id }}_error"{% endif %}>
-        <legend class="mb-5 text-xl font-semibold">Método de envío</legend>
-        <div class="grid gap-3">
-          {% for opt in shipping_options %}
-            <label class="choice">
-              <input type="radio" name="shipping_method" value="{{ opt.value }}" data-cost="{{ opt.cost|unlocalize }}" {% if opt.value == shipping_value %}checked{% endif %} id="{{ form.shipping_method.auto_id }}{% if not forloop.first %}_{{ forloop.counter0 }}{% endif %}">
-              <span class="flex-1">
-                <span class="block font-semibold">{{ opt.label }}</span>
-                <span class="text-sm text-ink-soft">{{ opt.eta }}{% if opt.free_from and opt.cost %}. Gratis desde ${{ opt.free_from|floatformat:0 }}{% endif %}</span>
-              </span>
-              <span class="price">{% if opt.cost %}{{ opt.cost|money }}{% else %}Gratis{% endif %}</span>
-            </label>
-          {% endfor %}
+        <div class="mt-6 flex gap-3 rounded-sm bg-pine-tint p-4 text-sm text-pine" data-pickup-info {% if shipping_value != "retiro" %}hidden{% endif %}>
+          <i class="ph ph-storefront mt-0.5 text-xl" aria-hidden="true"></i>
+          <p><strong class="block">Retira en nuestra tienda</strong>{{ STORE.pickup.address }}<br>{{ STORE.pickup.hours }}. Te avisamos cuando tu pedido esté listo.</p>
         </div>
-        {% if form.shipping_method.errors %}<p id="{{ form.shipping_method.auto_id }}_error" class="field-error"><i class="ph ph-warning-circle mt-0.5" aria-hidden="true"></i>{{ form.shipping_method.errors|first }}</p>{% endif %}
       </fieldset>
 
       <fieldset {% if form.payment_method.errors %}aria-describedby="{{ form.payment_method.auto_id }}_error"{% endif %}>
         <legend class="mb-5 text-xl font-semibold">Método de pago</legend>
-        <p class="-mt-3 mb-5 text-sm text-ink-soft">Tienda de demostración: ningún pago se procesa de verdad.</p>
         <div class="grid gap-3 sm:grid-cols-2">
           {% for opt in payment_options %}
-            <label class="choice">
+            <label class="choice" data-payment-option="{{ opt.value }}">
               <input type="radio" name="payment_method" value="{{ opt.value }}" {% if opt.value == payment_value %}checked{% endif %} id="{{ form.payment_method.auto_id }}{% if not forloop.first %}_{{ forloop.counter0 }}{% endif %}">
               <span>
                 <span class="block font-semibold">{{ opt.label }}</span>
@@ -80,6 +84,24 @@
           {% endfor %}
         </div>
         {% if form.payment_method.errors %}<p id="{{ form.payment_method.auto_id }}_error" class="field-error"><i class="ph ph-warning-circle mt-0.5" aria-hidden="true"></i>{{ form.payment_method.errors|first }}</p>{% endif %}
+
+        <div class="mt-6 grid gap-5 sm:grid-cols-2" data-payment-panel="tarjeta" {% if payment_value != "tarjeta" %}hidden{% endif %}>
+          {% include "partials/field.html" with field=form.card_number class="sm:col-span-2" %}
+          {% include "partials/field.html" with field=form.card_name class="sm:col-span-2" %}
+          {% include "partials/field.html" with field=form.card_expiry %}
+          {% include "partials/field.html" with field=form.card_cvc %}
+        </div>
+        <div class="mt-6 grid gap-5 sm:grid-cols-2" data-payment-panel="yappy" {% if payment_value != "yappy" %}hidden{% endif %}>
+          {% include "partials/field.html" with field=form.yappy_phone %}
+        </div>
+        <p class="mt-6 rounded-sm bg-warn-tint p-4 text-sm text-warn" data-payment-panel="ach" {% if payment_value != "ach" %}hidden{% endif %}>
+          Al confirmar te mostramos y te enviamos por correo los datos para transferir. El pedido queda pendiente hasta recibir el pago.
+        </p>
+
+        <div class="mt-6 rounded-sm border border-dashed border-line-strong bg-surface p-4 text-sm text-ink-soft">
+          <p class="flex items-center gap-2 font-semibold text-ink"><i class="ph ph-flask" aria-hidden="true"></i>Pasarela de pago simulada</p>
+          <p class="mt-1">No se cobra dinero real. Tarjeta que aprueba: <code class="text-ink">{{ test_cards.ok }}</code>; tarjeta que rechaza: <code class="text-ink">{{ test_cards.declined }}</code>. Usa cualquier fecha futura y un CVC de 3 dígitos. En Yappy, el celular <code class="text-ink">{{ test_cards.yappy_declined }}</code> simula un rechazo.</p>
+        </div>
       </fieldset>
     </div>
 
@@ -105,7 +127,7 @@
           <div class="flex items-baseline justify-between border-t border-line pt-4"><dt class="font-semibold">Total</dt><dd class="price text-2xl" data-grand-total aria-live="polite">{{ initial_total|money }}</dd></div>
         </dl>
         <p class="mt-1 text-right text-xs text-ink-soft">{{ STORE.tax_label }}</p>
-        <button type="submit" class="btn btn-primary btn-block mt-6 h-12">Confirmar pedido</button>
+        <button type="submit" class="btn btn-primary btn-block mt-6 h-12" data-submit-once>Confirmar pedido</button>
         <p class="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-soft"><i class="ph ph-lock-simple" aria-hidden="true"></i>Tus datos solo se usan para entregar este pedido.</p>
       </div>
     </aside>

@@ -45,11 +45,12 @@
       <div>
         <h2 class="font-semibold">Entrega</h2>
         <p class="mt-2">{{ order.get_shipping_method_display }}</p>
-        <p class="text-ink-soft">{{ order.address }}<br>{{ order.district }}, {{ order.get_province_display }}{% if order.reference %}<br>Ref.: {{ order.reference }}{% endif %}</p>
+        {% if order.shipping_method == "retiro" %}<p class="text-ink-soft">Retira en tienda · {{ order.get_province_display }}</p>{% else %}<p class="text-ink-soft">{{ order.address }}<br>{{ order.district }}, {{ order.get_province_display }}{% if order.reference %}<br>Ref.: {{ order.reference }}{% endif %}</p>{% endif %}
       </div>
       <div>
         <h2 class="font-semibold">Pago</h2>
         <p class="mt-2">{{ order.get_payment_method_display }}</p>
+        {% if order.payment_reference %}<p class="text-ink-soft">{{ order.payment_reference }}</p>{% endif %}
       </div>
     </section>
   </div>
