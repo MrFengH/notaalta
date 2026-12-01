@@ -111,10 +111,11 @@ STORE = {
     "ach": {"bank": "Banco General", "account_type": "Cuenta corriente", "account": "03-01-01-000000-0", "holder": "Nota Alta, S.A."},
 }
 
-# Correo: en desarrollo se imprime en la consola; en el servidor se configura SMTP con variables de entorno.
+# Correo: en desarrollo se imprime en la consola; SMTP se activa solo con servidor y contraseña configurados.
+SMTP_READY = bool(os.environ.get("EMAIL_HOST") and os.environ.get("EMAIL_HOST_PASSWORD"))
 EMAIL_BACKEND = os.environ.get(
     "DJANGO_EMAIL_BACKEND",
-    "django.core.mail.backends.smtp.EmailBackend" if os.environ.get("EMAIL_HOST") else "django.core.mail.backends.console.EmailBackend",
+    "django.core.mail.backends.smtp.EmailBackend" if SMTP_READY else "django.core.mail.backends.console.EmailBackend",
 )
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
