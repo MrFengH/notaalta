@@ -23,11 +23,17 @@ class LoginForm(StyledFormMixin, AuthenticationForm):
         "inactive": "Esta cuenta está desactivada.",
     }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["password"].widget.attrs["class"] += " pr-12"  # espacio para el botón de mostrar
+
 
 class RegisterForm(StyledFormMixin, UserCreationForm):
     first_name = forms.CharField(label="Nombre", max_length=60, widget=forms.TextInput(attrs={"autocomplete": "given-name"}))
     last_name = forms.CharField(label="Apellido", max_length=60, widget=forms.TextInput(attrs={"autocomplete": "family-name"}))
     email = forms.EmailField(label="Correo electrónico", widget=forms.EmailInput(attrs={"autocomplete": "email"}))
+
+    error_messages = {**UserCreationForm.error_messages, "password_mismatch": "Las contraseñas no coinciden."}
 
     class Meta:
         model = User
@@ -36,11 +42,13 @@ class RegisterForm(StyledFormMixin, UserCreationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["password1"].label = "Contraseña"
-        self.fields["password1"].help_text = ""  # las condiciones se muestran como lista en la plantilla
-        self.fields["password2"].label = "Repite la contraseña"
+        # Los validadores de settings siguen activos; el texto resume los dos que más importan
+        self.fields["password1"].help_text = "Mínimo 8 caracteres. Evita contraseñas comunes o fáciles de adivinar."
+        self.fields["password2"].label = "Confirmar contraseña"
         self.fields["password2"].help_text = ""
         for name in ("password1", "password2"):
             self.fields[name].widget.attrs["autocomplete"] = "new-password"
+            self.fields[name].widget.attrs["class"] += " pr-12"  # espacio para el botón de mostrar
         # password2 ya no tiene ayuda: deja solo la referencia al error, si la hay
         attrs = self.fields["password2"].widget.attrs
         refs = [r for r in attrs.get("aria-describedby", "").split() if not r.endswith("_help")]
@@ -50,6 +58,10 @@ class RegisterForm(StyledFormMixin, UserCreationForm):
             attrs.pop("aria-describedby", None)
         if "aria-describedby" not in self.fields["password1"].widget.attrs:
             self.fields["password1"].widget.attrs["aria-describedby"] = f"{self.field_id('password1')}_help"
+
+    def validate_password_for_user(self, user, password_field_name="password1"):
+        # Django pone los errores de seguridad bajo la confirmación; aquí van bajo «Contraseña»
+        super().validate_password_for_user(user, password_field_name=password_field_name)
 
     def clean_email(self):
         email = self.cleaned_data["email"].lower()

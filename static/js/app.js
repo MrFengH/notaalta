@@ -276,31 +276,40 @@
     button.innerHTML = '<i class="ph ph-circle-notch animate-spin" aria-hidden="true"></i>Confirmando';
   });
 
-  /* ---------- Registro: condiciones de la contraseña en vivo ---------- */
+  /* ---------- Mostrar u ocultar contraseña (un botón por campo) ---------- */
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-password-toggle]");
+    if (!button) return;
+    const input = document.getElementById(button.getAttribute("aria-controls"));
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    button.setAttribute("aria-pressed", String(show));
+    button.setAttribute("aria-label", show ? "Ocultar contraseña" : "Mostrar contraseña");
+    $("i", button).className = `ph ${show ? "ph-eye-slash" : "ph-eye"} text-xl`;
+  });
+
+  /* ---------- Registro: avisar solo si la confirmación no coincide ---------- */
   const pwForm = $("[data-password-form]");
   if (pwForm) {
     const pw1 = $("input[name=password1]", pwForm);
     const pw2 = $("input[name=password2]", pwForm);
-    const field = (name) => ($(`input[name=${name}]`, pwForm)?.value || "").trim().toLowerCase();
-    const mark = (rule, ok) => {
-      const item = $(`[data-rule=${rule}]`, pwForm);
-      $("i", item).className = `ph ${ok ? "ph-check-circle text-success" : "ph-circle"}`;
-      item.classList.toggle("text-ink", ok);
-      $("[data-rule-state]", item).textContent = ok ? ", cumplida" : ", pendiente";
+    const matchError = $("[data-match-error]", pwForm);
+    const describedBy = (pw2.getAttribute("aria-describedby") || "").split(" ").filter(Boolean);
+    const setMismatch = (on) => {
+      matchError.hidden = !on;
+      pw2.toggleAttribute("aria-invalid", on);
+      pw2.setAttribute("aria-describedby", [...describedBy, ...(on ? [matchError.id] : [])].join(" "));
     };
-    const check = () => {
-      const value = pw1.value;
-      const lower = value.toLowerCase();
-      const personal = [field("first_name"), field("last_name"), field("email").split("@")[0]].filter((s) => s.length >= 3);
-      mark("length", value.length >= 8);
-      mark("letters", value.length > 0 && !/^\d+$/.test(value));
-      mark("personal", value.length > 0 && !personal.some((s) => lower.includes(s)));
-      mark("match", pw2.value.length > 0 && pw2.value === value);
-    };
-    pwForm.addEventListener("input", check);
-    check();
-    $("[data-password-toggle]", pwForm).addEventListener("change", (event) => {
-      [pw1, pw2].forEach((input) => { input.type = event.target.checked ? "text" : "password"; });
+    const mismatch = () => pw1.value && pw2.value && pw1.value !== pw2.value;
+    // Se evalúa al salir del campo, no mientras se escribe; una vez visible, desaparece en cuanto coinciden
+    pw2.addEventListener("blur", () => setMismatch(mismatch()));
+    pw1.addEventListener("blur", () => { if (pw2.value) setMismatch(mismatch()); });
+    pwForm.addEventListener("input", (event) => {
+      if (event.target === pw2 && $(`#${pw2.id}_error`)) {
+        $(`#${pw2.id}_error`).remove(); // el error del servidor se refería al valor anterior
+        describedBy.splice(0, describedBy.length, ...describedBy.filter((id) => id !== `${pw2.id}_error`));
+      }
+      if (!matchError.hidden) setMismatch(mismatch());
     });
   }
 

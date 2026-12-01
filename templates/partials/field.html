@@ -1,9 +1,19 @@
-{% comment %}Campo de formulario: etiqueta arriba, ayuda y errores debajo, enlazados por aria-describedby.{% endcomment %}
+{% comment %}Campo de formulario: etiqueta arriba, ayuda y errores debajo, enlazados por aria-describedby.
+`toggle=True` agrega el botón de ojo para mostrar u ocultar una contraseña.{% endcomment %}
 <div class="{{ class|default:'' }}">
   <label for="{{ field.id_for_label }}" class="label">
     {{ field.label }}{% if field.field.required or field.field.show_required %}<span class="text-ink-soft" aria-hidden="true"> *</span>{% endif %}
   </label>
-  {{ field }}
+  {% if toggle %}
+    <div class="relative">
+      {{ field }}
+      <button type="button" class="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-sm text-ink-soft transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-pine" data-password-toggle aria-controls="{{ field.id_for_label }}" aria-pressed="false" aria-label="Mostrar contraseña">
+        <i class="ph ph-eye text-xl" aria-hidden="true"></i>
+      </button>
+    </div>
+  {% else %}
+    {{ field }}
+  {% endif %}
   {% if field.help_text %}<p id="{{ field.auto_id }}_help" class="help">{{ field.help_text }}</p>{% endif %}
   {% if field.errors %}
     <div id="{{ field.auto_id }}_error">
